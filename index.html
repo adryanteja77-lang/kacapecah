@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Kaca Pecah</title>
+<meta name="claude:search" content="Demo efek layar kaca retak dan pecah. Ketuk layar, retakan menyebar dari titik sentuh lalu pecahan kaca jatuh secara 3D dan memperlihatkan tampilan aplikasi di belakangnya.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0);color-scheme:dark}
+html,body{height:100%;margin:0;overflow:hidden}
+body{background:#10233f;color:#eef6ff;font-family:system-ui,sans-serif;user-select:none;-webkit-user-select:none}
+main{height:100%;box-sizing:border-box;max-width:420px;margin:auto;padding:32px 24px;display:flex;flex-direction:column;justify-content:center;gap:14px;text-align:center}
+h1{margin:0;font-size:2rem}
+.k{background:#1c3a63;border-radius:18px;padding:18px}
+.k b{display:block;font-size:2.4rem;color:#ffd166}
+button{font:600 1rem system-ui;border:0;border-radius:14px;padding:14px;background:#ffd166;color:#10233f}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:pointer}
+</style>
+</head>
+<body>
+<main>
+  <h1>Hadiah terbuka</h1>
+  <div class="k">Saldo contoh<b>2.500</b>koin</div>
+  <p>Ini tampilan aplikasi di balik kaca.</p>
+  <button id="lagi">Pasang kaca lagi</button>
+</main>
+<canvas id="c" aria-label="Ketuk untuk memecahkan kaca" tabindex="0"></canvas>
+<script>
+const c=document.getElementById('c'),g=c.getContext('2d');
+let W,H,shards=[],state='utuh',t0=0,last=0,O;
+const rnd=(a,b)=>a+Math.random()*(b-a);
+function size(){
+  const d=Math.min(devicePixelRatio||1,2);
+  W=innerWidth;H=innerHeight;c.width=W*d;c.height=H*d;g.setTransform(d,0,0,d,0,0);
+  if(state==='utuh')glass();
+}
+function glass(){
+  g.clearRect(0,0,W,H);
+  const s=g.createLinearGradient(0,0,W,H);
+  s.addColorStop(0,'rgba(8,14,22,.93)');s.addColorStop(.48,'rgba(70,100,125,.9)');s.addColorStop(.55,'rgba(15,25,38,.93)');s.addColorStop(1,'rgba(4,8,14,.96)');
+  g.fillStyle=s;g.fillRect(0,0,W,H);
+  g.fillStyle='#dcefff';g.font='600 18px system-ui';g.textAlign='center';g.fillText('Ketuk kacanya',W/2,H*.5);
+}
+function build(x,y){
+  O={x,y};
+  const N=16,R=Math.hypot(W,H)*1.15;
+  const rings=[0,.025,.065,.13,.23,.38,.62,1].map(v=>v*R);
+  const ang=[...Array(N)].map((_,i)=>(i+rnd(-.3,.3))/N*Math.PI*2);
+  const P=rings.map((r,j)=>ang.map(a=>{
+    const k=j&&j<rings.length-1?rnd(.8,1.2):1, w=a+(j?rnd(-.07,.07):0);
+    return [x+Math.cos(w)*r*k,y+Math.sin(w)*r*k];
+  }));
+  shards=[];
+  for(let j=0;j<rings.length-1;j++)for(let i=0;i<N;i++){
+    const n=(i+1)%N;
+    const q=j?[P[j][i],P[j+1][i],P[j+1][n],P[j][n]]:[[x,y],P[1][i],P[1][n]];
+    const cx=q.reduce((s,p)=>s+p[0],0)/q.length, cy=q.reduce((s,p)=>s+p[1],0)/q.length;
+    const dx=cx-x,dy=cy-y,l=Math.hypot(dx,dy)||1;
+    shards.push({p:q.map(p=>[p[0]-cx,p[1]-cy]),x:cx,y:cy,z:0,
+      vx:dx/l*rnd(30,190),vy:dy/l*rnd(30,190)-rnd(0,180),vz:rnd(-80,380),
+      ax:0,ay:0,az:0,wx:rnd(-5,5),wy:rnd(-5,5),wz:rnd(-2,2),
+      delay:l/R*.55+rnd(0,.08),op:rnd(.28,.5)});
+  }
+}
+function path(pts){g.beginPath();pts.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.closePath()}
+function cracks(k){
+  glass();
+  const R=Math.hypot(W,H)*k;
+  g.save();g.beginPath();g.arc(O.x,O.y,R,0,7);g.clip();
+  g.lineJoin='bevel';
+  for(const s of shards){
+    path(s.p.map(p=>[p[0]+s.x,p[1]+s.y]));
+    g.strokeStyle='rgba(0,0,0,.5)';g.lineWidth=2.2;g.stroke();
+    g.strokeStyle='rgba(230,246,255,.85)';g.lineWidth=.7;g.stroke();
+  }
+  g.restore();
+}
+function fall(t,dt){
+  g.clearRect(0,0,W,H);
+  let alive=0;const F=700;
+  for(const s of shards){
+    const u=t-s.delay;
+    if(u>0){
+      s.vy+=1700*dt;s.x+=s.vx*dt;s.y+=s.vy*dt;s.z+=s.vz*dt;
+      s.ax+=s.wx*dt;s.ay+=s.wy*dt;s.az+=s.wz*dt;
+    }
+    if(s.y>H+450)continue;
+    alive++;
+    const cx=Math.cos(s.ax),sx=Math.sin(s.ax),cy=Math.cos(s.ay),sy=Math.sin(s.ay),cz=Math.cos(s.az),sz=Math.sin(s.az);
+    const q=s.p.map(([px,py])=>{
+      const x=px*cz-py*sz, y=px*sz+py*cz;
+      const y2=y*cx, z=y*sx, x2=x*cy+z*sy, z2=z*cy-x*sy;
+      const f=F/Math.max(150,F-z2-s.z);
+      return [W/2+(s.x+x2-W/2)*f, H/2+(s.y+y2-H/2)*f];
+    });
+    const glint=Math.pow(Math.abs(Math.sin(s.ax+s.ay*1.3)),8);
+    const a=u>0?Math.max(0,1-u*2.5):1;
+    path(q);
+    g.fillStyle=`rgba(20,36,52,${s.op+a*(.9-s.op)})`;g.fill();
+    g.fillStyle=`rgba(210,240,255,${glint*.55})`;g.fill();
+    g.strokeStyle=`rgba(220,245,255,${.45+glint*.5})`;g.lineWidth=1;g.stroke();
+  }
+  return alive;
+}
+function loop(now){
+  const t=(now-t0)/1000,dt=Math.min(.033,(now-last)/1000);last=now;
+  if(state==='retak'){
+    cracks(Math.min(1,Math.pow(t/.5,2)+.03));
+    if(t>.75){state='jatuh';t0=now}
+  }else if(state==='jatuh'&&!fall(t,dt)){state='buka';c.style.display='none';return}
+  if(state!=='utuh'&&state!=='buka')requestAnimationFrame(loop);
+}
+function hit(x,y){
+  if(state!=='utuh')return;
+  build(x,y);state='retak';t0=last=performance.now();
+  try{navigator.vibrate&&navigator.vibrate([25,40,60])}catch(e){}
+  requestAnimationFrame(loop);
+}
+c.addEventListener('pointerdown',e=>hit(e.clientX,e.clientY));
+c.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' ')hit(W/2,H/2)});
+document.getElementById('lagi').onclick=()=>{state='utuh';c.style.display='';size()};
+addEventListener('resize',size);size();
+</script>
+</body>
+</html>
